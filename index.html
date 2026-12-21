@@ -107,6 +107,17 @@ table.an th:first-child,table.an td:first-child{text-align:left;text-transform:c
 .crow span{flex:1;min-width:0}.crow small{display:block;color:var(--mut);font-size:12px}
 .cadd{display:flex;gap:8px;align-items:center}.cadd input[type=color]{width:44px;height:44px;margin-bottom:8px}
 .cadd .add{padding:11px;margin-bottom:8px}
+/* 8. Google Drive */
+.topo{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.nuvem{border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:16px;padding:5px 10px;font-size:13px;font-weight:600;white-space:nowrap}
+.nuvem.alerta{border-color:var(--out);color:var(--out)}
+.nuvem[hidden]{display:none}
+#dst{font-size:14px;margin:0 0 10px}
+dialog{border:1px solid var(--bd);border-radius:14px;background:var(--card);color:var(--tx);padding:16px;max-width:min(92vw,420px)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog p{margin:0 0 12px;font-size:14px}
+dialog .add{margin-top:8px}
+.add.sec{background:transparent;color:var(--tx);border:1px solid var(--bd)}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(90px + env(safe-area-inset-bottom,0px));background:var(--ac);color:var(--acx);border-radius:12px;padding:10px 10px 10px 16px;display:flex;gap:12px;align-items:center;box-shadow:0 6px 20px rgba(0,0,0,.25);max-width:calc(100% - 32px);font-size:14px;z-index:9}
 .toast[hidden]{display:none}
 .toast button{background:transparent;border:1px solid currentColor;color:inherit;border-radius:8px;padding:6px 10px;font-weight:700}
@@ -114,7 +125,7 @@ table.an th:first-child,table.an td:first-child{text-align:left;text-transform:c
 </head>
 <body>
 <main>
-<h1>💰 Meu Assistente Financeiro</h1>
+<div class="topo"><h1>💰 Meu Assistente Financeiro</h1><button class="nuvem" id="nuvem" hidden></button></div>
 <div class="mes"><button class="nav" id="ant" aria-label="Mês anterior">‹</button><b id="mesTxt"></b><button class="nav" id="prox" aria-label="Próximo mês">›</button></div>
 
 <div class="row2"><select id="vis"><option value="a">Pessoal + Loja</option><option value="p">Só pessoal</option><option value="l">Só loja</option></select><input id="q" placeholder="Buscar lançamento…"></div>
@@ -158,11 +169,13 @@ table.an th:first-child,table.an td:first-child{text-align:left;text-transform:c
 <div class="row2" style="margin-top:10px"><input id="cn" placeholder="Nova categoria" maxlength="30" autocomplete="off"><div class="cadd"><input type="color" id="ccor" value="#4c9fd6" aria-label="Cor da nova categoria"><button class="add" id="cadd">Adicionar</button></div></div>
 <div class="k">Toque na cor para trocar. Ao apagar uma categoria, os lançamentos dela vão para “Outros”.</div></div>
 <div class="card"><button class="add" id="csv">Exportar CSV (planilha)</button></div>
-<div class="card"><h2>Backup</h2><div class="row2"><button class="add" id="exp">Exportar backup</button><button class="add" id="imp">Importar backup</button></div><input type="file" id="arq" accept="application/json,.json" hidden></div>
+<div class="card"><h2>Backup no Google Drive</h2><div id="dst"></div><div class="row2" id="dbts"></div></div>
+<div class="card"><h2>Backup manual</h2><div class="row2"><button class="add" id="exp">Exportar backup</button><button class="add" id="imp">Importar backup</button></div><input type="file" id="arq" accept="application/json,.json" hidden></div>
 <div id="st"></div>
 </main>
 <div id="fundo" hidden></div>
 <button class="fab" id="fab" aria-label="Novo registro">+</button>
+<dialog id="dlg"><p id="dlgT"></p><button class="add" id="dj">Juntar os dois (recomendado)</button><button class="add sec" id="dd">Usar só os do Drive</button><button class="add sec" id="dl">Usar só os deste aparelho</button></dialog>
 <div class="toast" id="toast" role="status" hidden><span id="tmsg"></span><button id="tdesf">Desfazer</button></div>
 <script>
 var CG=["Mercado","Moradia","Condomínio","Luz","Água","Internet","Contas","Transporte","Transporte escolar","Saúde","Alimentação fora","Lazer","Educação","Compras","Outros"];
@@ -170,7 +183,7 @@ var CR=["Salário","Loja / Negócio","Extra","Outros"];
 var CORR=["#1f9d63","#2a9d8f","#4c9fd6","#8a948d"],CINZA="#8a948d";
 var COR=["#e76f51","#f4a261","#c9843b","#e9c46a","#4c9fd6","#7a6fd1","#2a9d8f","#3f7f93","#6c8e5a","#d64f5e","#d66ba0","#9b6fd1","#4c78a8","#b08968","#8a948d"];
 var S={tx:[],rec:[],orc:{},met:[],cg:catsPadrao("g"),cr:catsPadrao("r")},vis="a",q="",tipo="g",hoje=new Date(),cur=new Date(hoje.getFullYear(),hoje.getMonth(),1);
-var editId=null,falhou=false,prot=false,_u=0;
+var editId=null,falhou=false,prot=false,_u=0,quieto=false;
 var $=function(i){return document.getElementById(i)};
 var brl=function(n){return n.toLocaleString("pt-BR",{style:"currency",currency:"BRL"})};
 var pad=function(n){return String(n).padStart(2,"0")};
@@ -210,7 +223,8 @@ function limpa(o){if(Array.isArray(o))o={tx:o};o=o&&typeof o==="object"?o:{};
 // ---------- armazenamento ----------
 function status(){if(falhou)return;var s=$("st");s.className="";s.textContent=(prot?"🔒 Dados salvos e protegidos neste aparelho.":"Dados salvos neste aparelho.")+" Faça backup de vez em quando."}
 function save(){
-  try{localStorage.setItem("fin_all",JSON.stringify(pack()));if(falhou){falhou=false;status()}return true}
+  try{localStorage.setItem("fin_all",JSON.stringify(pack()));if(falhou){falhou=false;status()}
+    if(!quieto){localStorage.setItem("fin_at",String(Date.now()));agendaDrive()}return true}
   catch(e){falhou=true;$("st").className="erro";$("st").textContent="⚠️ Não foi possível salvar neste aparelho (armazenamento cheio ou bloqueado). Exporte um backup agora.";return false}}
 function pack(){return{tx:S.tx,rec:S.rec,orc:S.orc,met:S.met,cg:S.cg,cr:S.cr}}
 function apply(o){var l=limpa(o);S.tx=l.tx;S.rec=l.rec;S.orc=l.orc;S.met=l.met;S.cg=l.cg||catsPadrao("g");S.cr=l.cr||catsPadrao("r");garanteCats()}
@@ -219,7 +233,7 @@ function diasSemBackup(){try{var b=localStorage.getItem("fin_bk");if(!okD(b))ret
 
 // ---------- desfazer ----------
 var undo=null,tt=0;
-function snap(msg){undo=JSON.stringify(pack());$("tmsg").textContent=msg;$("toast").hidden=false;clearTimeout(tt);tt=setTimeout(fechaToast,6000)}
+function snap(msg,estado){undo=estado||JSON.stringify(pack());$("tmsg").textContent=msg;$("toast").hidden=false;clearTimeout(tt);tt=setTimeout(fechaToast,6000)}
 function fechaToast(){$("toast").hidden=true;undo=null}
 $("tdesf").onclick=function(){if(!undo)return;apply(JSON.parse(undo));fechaToast();if(editId!==null&&!S.tx.some(function(x){return x.id===editId}))fimEdit();save();render()};
 
@@ -300,7 +314,8 @@ function render(){
   if(vis==="a"&&temLoja){
     if(lucro>0&&salP<0)I.push("🔁 O pessoal fechou em <b>"+brl(salP)+"</b>: o lucro da loja ("+brl(lucro)+") está cobrindo a diferença.");
     else if(lucro<0&&salP>0)I.push("🔁 A loja deu prejuízo de <b>"+brl(-lucro)+"</b> e está sendo coberta pelo dinheiro pessoal.")}
-  if(S.tx.length){var db=diasSemBackup();
+  if(dOn()&&dPend()&&!tokOk())I.unshift('☁️ Há alterações que ainda não foram para o Google Drive.<div class="pi"><span></span><button class="pg" data-sync="1">Sincronizar</button></div>');
+  if(S.tx.length&&!(dOn()&&+lsg("fin_dlast")>Date.now()-30*864e5)){var db=diasSemBackup();
     if(db===null)I.push("💾 Você ainda não fez nenhum backup. Toque em <b>Exportar backup</b> lá embaixo.");
     else if(db>=30)I.push("💾 Seu último backup foi há <b>"+db+" dias</b>. Que tal exportar um novo?")}
   $("ins").innerHTML=I.length?I.map(function(t){return'<div class="ins">'+t+"</div>"}).join(""):'<div class="vazio">Registre ganhos e gastos para ver os insights.</div>';
@@ -396,14 +411,7 @@ $("imp").onclick=function(){$("arq").click()};
 $("arq").onchange=function(){var f=this.files[0];if(!f)return;var r=new FileReader();r.onload=function(){
   var o;try{o=limpa(JSON.parse(r.result))}catch(e){o=null}
   if(!o||!(o.tx.length||o.rec.length||o.met.length||o.cg||o.cr||Object.keys(o.orc).length)){$("st").className="erro";$("st").textContent="Arquivo inválido ou vazio.";setTimeout(status,4000);return}
-  var ids={},rid={},n=0,antes=JSON.stringify(pack());
-  S.tx.forEach(function(x){ids[x.id]=1});S.rec.forEach(function(x){rid[x.id]=1});
-  o.tx.forEach(function(x){if(!ids[x.id]){S.tx.push(x);ids[x.id]=1;n++}});
-  o.rec.forEach(function(x){if(!rid[x.id]){S.rec.push(x);rid[x.id]=1}});
-  Object.keys(o.orc).forEach(function(k){if(!(k in S.orc))S.orc[k]=o.orc[k]});
-  ["g","r"].forEach(function(t){((t==="g"?o.cg:o.cr)||[]).forEach(function(c){if(!acha(t,c.n))insere(t,c)})});garanteCats();
-  var mid={};S.met.forEach(function(x){mid[x.id]=1});o.met.forEach(function(x){if(!mid[x.id])S.met.push(x)});
-  var depois=pack();apply(JSON.parse(antes));snap(n?n+" lançamentos importados":"Backup importado");apply(depois);
+  var antes=JSON.stringify(pack()),n=mescla(o);snap(n?n+" lançamentos importados":"Backup importado",antes);
   save();render()};r.readAsText(f);this.value=""};
 
 // ---------- 1. painel do formulário ----------
@@ -436,7 +444,8 @@ $("sug").onclick=function(e){var b=e.target.closest&&e.target.closest("button[da
 function itensPend(a){var s=a.slice().sort(function(x,y){return x.d.localeCompare(y.d)}),h=s.slice(0,5).map(function(x){
     return'<div class="pi"><span>'+esc(x.n||x.c)+' <small>'+x.d.split("-").reverse().slice(0,2).join("/")+' · '+brl(x.v)+'</small></span><button class="pg" data-pagar="'+x.id+'">Pagar</button></div>'}).join("");
   if(s.length>5)h+='<div class="k" style="padding-top:6px">+ '+(s.length-5)+' na lista de lançamentos</div>';return h}
-$("ins").onclick=function(e){var b=e.target.closest&&e.target.closest("button[data-pagar]");if(!b)return;var id=b.getAttribute("data-pagar");
+$("ins").onclick=function(e){if(e.target.closest&&e.target.closest("button[data-sync]")){sincroniza();return}
+  var b=e.target.closest&&e.target.closest("button[data-pagar]");if(!b)return;var id=b.getAttribute("data-pagar");
   var x=S.tx.filter(function(y){return String(y.id)===id})[0];if(!x)return;snap("Marcado como pago: "+(x.n||x.c));delete x.p;save();render()};
 
 // ---------- 4. metas de economia ----------
@@ -522,6 +531,106 @@ $("cadd").onclick=function(){var n=$("cn").value.trim().slice(0,30);if(!n){$("cn
   insere(catTipo,{n:n,c:okCor($("ccor").value)?$("ccor").value.toLowerCase():CINZA});$("cn").value="";depoisCat()};
 $("cn").onkeydown=function(e){if(e.key==="Enter")$("cadd").click()};
 
+// ---------- juntar dados (importar backup e Drive) ----------
+function mescla(o){var ids={},rid={},ch={},n=0;
+  S.tx.forEach(function(x){ids[x.id]=1;if(x.rid)ch[x.rid+"|"+mesDe(x)]=1});S.rec.forEach(function(x){rid[x.id]=1});
+  o.tx.forEach(function(x){if(ids[x.id]||(x.rid&&ch[x.rid+"|"+mesDe(x)]))return;S.tx.push(x);ids[x.id]=1;if(x.rid)ch[x.rid+"|"+mesDe(x)]=1;n++});
+  o.rec.forEach(function(x){if(!rid[x.id]){S.rec.push(x);rid[x.id]=1}});
+  Object.keys(o.orc).forEach(function(k){if(!(k in S.orc))S.orc[k]=o.orc[k]});
+  ["g","r"].forEach(function(t){((t==="g"?o.cg:o.cr)||[]).forEach(function(c){if(!acha(t,c.n))insere(t,c)})});
+  var mid={};S.met.forEach(function(x){mid[x.id]=1});o.met.forEach(function(x){if(!mid[x.id])S.met.push(x)});
+  garanteCats();return n}
+
+// ---------- 8. backup automático no Google Drive ----------
+// ID do cliente OAuth (tipo "Aplicativo da Web") criado no Google Cloud. Veja o README.
+var DRIVE_CLIENT_ID="";
+var DESCOPO="https://www.googleapis.com/auth/drive.file",DNOME="Assistente Financeiro - dados.json",DAPI="https://www.googleapis.com/";
+var drv={tc:null,tok:null,exp:0,busy:false,t:0,msg:"",ult:0};
+function lsg(k){try{return localStorage.getItem(k)}catch(e){return null}}
+function lss(k,v){try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){}}
+function dOn(){return !!DRIVE_CLIENT_ID&&lsg("fin_drive")==="1"}
+function tokOk(){return !!drv.tok&&Date.now()<drv.exp}
+function dPend(){return(+lsg("fin_at")||0)>(+lsg("fin_dsync")||0)}
+(function(){try{var t=JSON.parse(lsg("fin_dtok")||"null");if(t&&t.exp>Date.now()){drv.tok=t.tok;drv.exp=t.exp}}catch(e){}})();
+function gisOk(){return !!(window.google&&google.accounts&&google.accounts.oauth2)}
+function carregaGIS(){if(!DRIVE_CLIENT_ID||gisOk()||$("gis"))return;var sc=document.createElement("script");sc.id="gis";sc.src="https://accounts.google.com/gsi/client";sc.async=true;
+  sc.onerror=function(){sc.remove()};document.head.appendChild(sc)}
+function conectar(){
+  if(!DRIVE_CLIENT_ID)return;
+  if(!gisOk()){carregaGIS();drv.msg=navigator.onLine===false?"Sem internet no momento.":"Carregando o Google… toque de novo em instantes.";dUI();return}
+  if(!drv.tc)drv.tc=google.accounts.oauth2.initTokenClient({client_id:DRIVE_CLIENT_ID,scope:DESCOPO,
+    callback:function(r){if(!r||r.error||!r.access_token){drv.msg="Não foi possível conectar"+(r&&r.error?" ("+r.error+")":"")+".";dUI();return}
+      drv.tok=r.access_token;drv.exp=Date.now()+(+r.expires_in||3600)*1000-60000;lss("fin_dtok",JSON.stringify({tok:drv.tok,exp:drv.exp}));
+      var novo=lsg("fin_drive")!=="1";lss("fin_drive","1");drv.msg="";sincroniza();if(novo)render()},
+    error_callback:function(e){drv.msg=e&&e.type==="popup_closed"?"Conexão cancelada.":"A janela do Google não abriu. Libere pop-ups para este site e tente de novo.";dUI()}});
+  drv.tc.requestAccessToken({prompt:lsg("fin_drive")==="1"?"":"consent"})}
+function api(met,url,corpo,tipo){var h={Authorization:"Bearer "+drv.tok};if(tipo)h["Content-Type"]=tipo;
+  return fetch(url,{method:met,headers:h,body:corpo}).then(function(r){
+    if(r.status===401){drv.tok=null;lss("fin_dtok",null);throw{auth:1}}if(!r.ok)throw{status:r.status};return r})}
+function puxaDrive(){
+  var pega=function(id){return api("GET",DAPI+"drive/v3/files/"+id+"?alt=media").then(function(r){return r.json()}).then(function(d){return{id:id,data:d}})};
+  var busca=function(){return api("GET",DAPI+"drive/v3/files?q="+encodeURIComponent("name='"+DNOME+"' and trashed=false")+"&orderBy=modifiedTime%20desc&pageSize=1&fields=files(id)")
+    .then(function(r){return r.json()}).then(function(j){return j.files&&j.files[0]?pega(j.files[0].id):null})};
+  var id=lsg("fin_dfile");
+  return id?pega(id).catch(function(e){if(e&&e.status===404){lss("fin_dfile",null);return busca()}throw e}):busca()}
+function envia(){
+  var at=+lsg("fin_at")||Date.now(),id=lsg("fin_dfile"),b="fin"+Date.now().toString(36),
+      meta=id?{name:DNOME}:{name:DNOME,mimeType:"application/json"},
+      corpo="--"+b+"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"+JSON.stringify(meta)+"\r\n--"+b+"\r\nContent-Type: application/json\r\n\r\n"+
+        JSON.stringify(Object.assign({app:"assistente-financeiro",at:at},pack()))+"\r\n--"+b+"--";
+  var vai=function(id){return api(id?"PATCH":"POST",DAPI+"upload/drive/v3/files"+(id?"/"+id:"")+"?uploadType=multipart&fields=id",corpo,"multipart/related; boundary="+b)};
+  return vai(id).catch(function(e){if(id&&e&&e.status===404){lss("fin_dfile",null);return vai(null)}throw e})
+    .then(function(r){return r.json()}).then(function(j){if(j.id)lss("fin_dfile",j.id);lss("fin_dsync",String(at));lss("fin_dlast",String(Date.now()))})}
+function usaDrive(d,ra,msg){snap(msg);apply(d);quieto=true;save();quieto=false;lss("fin_at",String(ra));lss("fin_dsync",String(ra));lss("fin_dlast",String(Date.now()));render()}
+function quando(ts){var d=new Date(+ts),h=d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});return iso(d)===iso(new Date())?"hoje às "+h:d.toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"})+" às "+h}
+function escolhe(ra){return new Promise(function(res){var dl=$("dlg");
+  var txt="Os dados mudaram neste aparelho e também no Google Drive (atualizado "+quando(ra)+" em outro aparelho). O que fazer?";
+  if(!dl.showModal){res(confirm(txt+"\n\nOK: juntar os dois\nCancelar: manter os deste aparelho")?"j":"l");return}
+  $("dlgT").textContent=txt;var fim=function(v){dl.close();res(v)};
+  $("dj").onclick=function(){fim("j")};$("dd").onclick=function(){fim("d")};$("dl").onclick=function(){fim("l")};dl.oncancel=function(e){e.preventDefault()};dl.showModal()})}
+function sincroniza(){
+  if(!DRIVE_CLIENT_ID)return;
+  if(!tokOk()){conectar();return}
+  if(drv.busy){clearTimeout(drv.t);drv.t=setTimeout(sincroniza,1500);return}
+  drv.busy=true;drv.msg="";drv.ult=Date.now();dUI();
+  puxaDrive().then(function(rem){
+    if(!rem)return envia();
+    lss("fin_dfile",rem.id);
+    var d=rem.data||{},ra=+d.at||0,la=+lsg("fin_at")||0,sa=+lsg("fin_dsync")||0,temLocal=S.tx.length||S.rec.length||S.met.length;
+    if(ra<=sa)return la>sa?envia():null;                         // nada novo no Drive
+    if(la<=sa||!temLocal){usaDrive(d,ra,"Dados atualizados do Drive");return}   // só o Drive mudou
+    return escolhe(ra).then(function(v){                          // os dois mudaram
+      if(v==="d"){usaDrive(d,ra,"Usando os dados do Drive");return}
+      if(v==="j"){var antes=JSON.stringify(pack()),o=limpa(d);mescla(o);snap("Dados juntados com o Drive",antes);quieto=true;save();quieto=false;lss("fin_at",String(Date.now()));render()}
+      return envia()})
+  }).catch(function(e){
+    drv.msg=e&&e.auth?"A conexão com o Google expirou. Toque em Sincronizar.":navigator.onLine===false?"Sem internet. As alterações vão depois.":"Erro ao falar com o Drive"+(e&&e.status?" ("+e.status+")":"")+". Tente de novo.";
+  }).then(function(){drv.busy=false;dUI();if(dPend()&&tokOk()&&!drv.msg)agendaDrive()})}
+function agendaDrive(){if(!dOn())return;dUI();if(!tokOk())return;clearTimeout(drv.t);drv.t=setTimeout(sincroniza,4000)}
+function dUI(){
+  var st=$("dst"),bt=$("dbts"),nv=$("nuvem");
+  if(!DRIVE_CLIENT_ID){st.innerHTML='<span class="k">Ainda não configurado: falta o ID do Google (veja o README do projeto).</span>';bt.innerHTML="";nv.hidden=true;return}
+  if(!dOn()){st.innerHTML=(drv.msg?'<span class="out">'+esc(drv.msg)+'</span><br>':"")+'Guarda uma cópia dos seus dados num arquivo do seu Google Drive e atualiza sozinho a cada alteração. Também serve para usar o app em mais de um aparelho.';
+    bt.className="row2 um";bt.innerHTML='<button class="add" id="dcon">Conectar ao Google Drive</button>';nv.hidden=true;return}
+  var p=dPend(),ok=tokOk(),ult=lsg("fin_dlast"),txt;
+  if(drv.busy)txt="⏳ Sincronizando…";
+  else if(drv.msg)txt='<span class="out">⚠️ '+esc(drv.msg)+'</span>';
+  else if(p)txt=ok?"⏳ Alterações serão enviadas em instantes.":"☁️ Há alterações para enviar. Toque em Sincronizar.";
+  else txt="✅ Sincronizado"+(ult?" "+quando(ult):"")+".";
+  if(!ok&&!drv.busy&&!drv.msg&&!p)txt+='<br><span class="k">Ao abrir o app, toque em Sincronizar para buscar o que mudou em outros aparelhos.</span>';
+  st.innerHTML=txt;bt.className="row2";
+  bt.innerHTML='<button class="add" id="dsync">Sincronizar agora</button><button class="add sec" id="dsair">Desconectar</button>';
+  nv.hidden=false;nv.className="nuvem"+((p&&!ok)||drv.msg?" alerta":"");
+  nv.textContent=drv.busy?"☁️ …":(p&&!ok)||drv.msg?"☁️ Sincronizar":ok&&!p?"☁️ ✓":"☁️ Sincronizar";
+  nv.setAttribute("aria-label","Google Drive: "+st.textContent)}
+$("dbts").onclick=function(e){var b=e.target.closest&&e.target.closest("button");if(!b)return;
+  if(b.id==="dcon"||b.id==="dsync")sincroniza();
+  else if(b.id==="dsair"&&confirm("Desconectar do Google Drive?\n\nO arquivo continua no seu Drive. Este aparelho só para de sincronizar.")){
+    ["fin_drive","fin_dtok","fin_dfile","fin_dsync","fin_dlast"].forEach(function(k){lss(k,null)});drv.tok=null;drv.msg="";clearTimeout(drv.t);dUI();render()}};
+$("nuvem").onclick=sincroniza;
+document.addEventListener("visibilitychange",function(){if(!dOn()||!tokOk())return;
+  if(document.hidden){if(dPend()){clearTimeout(drv.t);sincroniza()}}else if(Date.now()-drv.ult>60000)sincroniza()});
+
 // virada do dia com o app aberto
 function virouDia(){var n=new Date();if(iso(n)===iso(hoje))return;
   var eraAtual=ym(cur)===ym(hoje),dtHoje=$("dt").value===iso(hoje);hoje=n;
@@ -531,7 +640,10 @@ function virouDia(){var n=new Date();if(iso(n)===iso(hoje))return;
 setInterval(virouDia,60000);
 document.addEventListener("visibilitychange",function(){if(!document.hidden)virouDia()});
 
-$("vis").value="a";$("dt").value=iso(hoje);load();setTipo("g");render();status();
+$("vis").value="a";$("dt").value=iso(hoje);load();setTipo("g");
+if(!lsg("fin_at")&&(S.tx.length||S.rec.length||S.met.length))lss("fin_at",String(Date.now()));
+render();status();dUI();
+if(DRIVE_CLIENT_ID){carregaGIS();if(dOn()&&tokOk())sincroniza()}
 
 // pede ao navegador para não apagar os dados quando faltar espaço
 if(navigator.storage&&navigator.storage.persisted){navigator.storage.persisted().then(function(p){
