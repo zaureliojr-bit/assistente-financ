@@ -2,7 +2,10 @@
 
 App web (PWA) para controlar ganhos e gastos pessoais e da loja. Funciona offline e pode ser instalado na tela inicial do celular.
 
-- Ganhos, gastos, parcelas e contas fixas mensais
+- Botão **+** para lançar rápido, com sugestões a partir do histórico
+- Ganhos, gastos, parcelas e contas fixas mensais (pagar direto pelo alerta)
+- Lucro e margem da loja separados do saldo pessoal
+- Metas de economia e resumo do ano
 - Limites por categoria, insights e gráfico mês a mês
 - Visão Pessoal / Loja, busca e exportação CSV
 - Backup e importação em JSON
